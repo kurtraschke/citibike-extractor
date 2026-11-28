@@ -1,6 +1,6 @@
+from collections.abc import Mapping
 from enum import Enum
 from importlib.resources import files
-from typing import Mapping
 
 
 class FileFormatGeneration(Enum):

@@ -3,12 +3,12 @@ import contextlib
 import csv
 import io
 import logging
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from functools import partial
 from importlib.resources import files
 from os import PathLike
 from pathlib import Path, PurePath
-from typing import Iterable, Tuple, IO
+from typing import IO
 from zipfile import ZipFile, ZipInfo
 
 import duckdb
@@ -16,7 +16,7 @@ from duckdb import DuckDBPyConnection, connect
 from tqdm import tqdm
 from tqdm.contrib.logging import tqdm_logging_redirect
 
-from citibike_extractor.constants import FORMATS_BY_HEADER, SQL_TEMPLATES, READ_CSV_ARGS
+from citibike_extractor.constants import FORMATS_BY_HEADER, READ_CSV_ARGS, SQL_TEMPLATES
 
 LOG = logging.getLogger(__name__)
 
@@ -55,11 +55,9 @@ def main():
     output_database: Path = args.output_database
     input_files: Iterable[Path] = args.input_files
 
-    with connect(
-        output_database, config={"storage_compatibility_version": "latest"}
-    ) as con:
-        con.sql("INSTALL spatial")
-        con.sql("LOAD spatial")
+    with connect(output_database) as con:
+        con.install_extension("spatial")
+        con.load_extension("spatial")
         con.sql((files("citibike_extractor.templates") / "schema.sql").read_text())
 
         with tqdm_logging_redirect(
@@ -133,7 +131,7 @@ def is_valid_csv(input_file: PurePath, p: PurePath):
 def handle_zip_file(
     input_file: str | PathLike[str] | IO[bytes],
     operations: Iterable[
-        Tuple[Callable[[PurePath], bool], Callable[[ZipFile, ZipInfo], None]]
+        tuple[Callable[[PurePath], bool], Callable[[ZipFile, ZipInfo], None]]
     ],
 ):
     with ZipFile(input_file, "r") as zf:
@@ -170,9 +168,11 @@ def handle_csv_file(con: DuckDBPyConnection, pb: tqdm, zf: ZipFile, zi: ZipInfo)
     with (
         zf.open(zi) as f,
         contextlib.closing(
-            con.read_csv(f, na_values=["NULL", r"\N", ""], **READ_CSV_ARGS[fmt])
+            con.read_csv(f, na_values=["NULL", r"\N", ""], **READ_CSV_ARGS[fmt])  # ty: ignore[invalid-argument-type]
         ) as raw_input_table,
     ):
+        assert zf.filename is not None
+
         archive_filename = PurePath(zf.filename).name
         entry_filename = PurePath(zi.filename).name
 
@@ -184,7 +184,7 @@ def handle_csv_file(con: DuckDBPyConnection, pb: tqdm, zf: ZipFile, zi: ZipInfo)
 
         pb.set_postfix(
             {
-                "rows": con.table("tripdata").count("*").fetchone()[0],
+                "rows": con.table("tripdata").count("*").fetchall()[0],
                 "file": entry_filename,
             }
         )
