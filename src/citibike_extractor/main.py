@@ -184,7 +184,7 @@ def handle_csv_file(con: DuckDBPyConnection, pb: tqdm, zf: ZipFile, zi: ZipInfo)
 
         pb.set_postfix(
             {
-                "rows": con.table("tripdata").count("*").limit(1).fetchall()[0],
+                "rows": con.table("tripdata").count("*").limit(1).fetchall()[0][0],
                 "file": entry_filename,
             }
         )
