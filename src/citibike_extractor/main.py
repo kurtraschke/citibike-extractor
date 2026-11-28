@@ -44,6 +44,12 @@ def main():
     )
 
     parser.add_argument(
+        "--overwrite",
+        action="store_true",
+        help="Overwrite table if it exists in the output database",
+    )
+
+    parser.add_argument(
         "output_database", type=Path, help="Path to output DuckDB database"
     )
     parser.add_argument("input_files", nargs="*", type=Path, help="Path to input files")
@@ -54,14 +60,21 @@ def main():
 
     output_database: Path = args.output_database
     input_files: Iterable[Path] = args.input_files
+    overwrite: bool = args.overwrite
 
     with connect(output_database) as con:
         con.install_extension("spatial")
         con.load_extension("spatial")
+
+        if overwrite:
+            con.sql("DROP TABLE IF EXISTS tripdata")
+
         con.sql((files("citibike_extractor.templates") / "schema.sql").read_text())
 
         with tqdm_logging_redirect(
-            sorted(input_files, key=lambda f: f.name), unit="archive"
+            sorted(input_files, key=lambda f: f.name),
+            unit="archive",
+            dynamic_ncols=True,
         ) as pb:
             handler = partial(handle_csv_file, con, pb)
 
